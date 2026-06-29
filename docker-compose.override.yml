@@ -1,0 +1,28 @@
+services:
+  triposr:
+    volumes:
+      - ./triposr/app.py:/app/app.py:ro
+      - ./triposr/torchmcubes_shim.py:/usr/local/lib/python3.11/site-packages/torchmcubes.py:ro
+
+  api:
+    command: ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8080", "--reload"]
+    volumes:
+      - mesh-tmp:/tmp/meshes
+      - ./backend:/app/backend:ro
+    restart: "no"
+
+  web:
+    image: node:22-alpine
+    working_dir: /app
+    volumes:
+      - ./index.html:/app/index.html:ro
+      - ./js:/app/js:ro
+      - ./assets:/app/assets:ro
+      - ./vite.config.js:/app/vite.config.js:ro
+    ports:
+      - "9876:3000"
+    command: >
+      sh -c "npm install -g vite && vite"
+    depends_on:
+      - api
+    restart: "no"

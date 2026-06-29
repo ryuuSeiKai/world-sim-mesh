@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Isometric Voxel Room (PoC)</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #111;
+    }
+    #ui-overlay {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      color: #eee;
+      font-family: sans-serif;
+      pointer-events: none;
+    }
+    #ui-overlay h1 {
+      margin: 0 0 8px 0;
+      font-size: 18px;
+    }
+    #ui-overlay p {
+      margin: 0;
+      font-size: 13px;
+      color: #aaa;
+    }
+    #dashboard {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      width: 320px;
+      background: rgba(30, 41, 59, 0.7);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 12px;
+      padding: 16px;
+      color: #f8fafc;
+      font-family: system-ui, sans-serif;
+      box-shadow: 0 10px 25px -5px rgba(0,0,0,0.5);
+    }
+    #dashboard h2 {
+      font-size: 16px;
+      margin-top: 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      padding-bottom: 8px;
+      color: #06b6d4;
+    }
+    .control-group {
+      margin-bottom: 16px;
+    }
+    .control-group label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      margin-bottom: 6px;
+      color: #cbd5e1;
+    }
+    .control-group input[type="range"] {
+      width: 100%;
+      accent-color: #06b6d4;
+    }
+    .btn {
+      width: 100%;
+      background: #06b6d4;
+      border: none;
+      color: #0f172a;
+      padding: 8px;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+      margin-bottom: 8px;
+      transition: background 0.2s;
+    }
+    .btn:hover {
+      background: #22d3ee;
+    }
+    .status-panel {
+      background: rgba(0,0,0,0.2);
+      border-radius: 6px;
+      padding: 10px;
+      font-size: 12px;
+    }
+    .status-row {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 4px;
+    }
+    .status-val {
+      font-weight: 600;
+      font-family: monospace;
+    }
+    #item-picker {
+      position: absolute;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 8px;
+      background: rgba(30, 41, 59, 0.85);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 12px;
+      padding: 12px 16px;
+      box-shadow: 0 10px 25px -5px rgba(0,0,0,0.5);
+    }
+    .item-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 8px;
+      padding: 10px 14px;
+      color: #e2e8f0;
+      font-size: 11px;
+      font-family: system-ui, sans-serif;
+      cursor: pointer;
+      transition: all 0.2s;
+      min-width: 64px;
+    }
+    .item-btn:hover {
+      background: rgba(6, 182, 212, 0.2);
+      border-color: #06b6d4;
+    }
+    .item-btn.active {
+      background: rgba(6, 182, 212, 0.3);
+      border-color: #06b6d4;
+      color: #06b6d4;
+    }
+    .item-btn .icon {
+      font-size: 20px;
+    }
+    .item-btn .size {
+      font-size: 9px;
+      color: #94a3b8;
+    }
+  </style>
+</head>
+<body>
+  <div id="ui-overlay">
+    <h1>Isometric Voxel Room (PoC)</h1>
+    <p>Base scene with orthographic camera and grid.</p>
+  </div>
+
+  <div id="item-picker"></div>
+
+  <div id="gif-progress" style="display:none; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); background:rgba(30,41,59,0.9); backdrop-filter:blur(12px); border:1px solid rgba(255,255,255,0.1); border-radius:12px; padding:24px 40px; color:#f8fafc; font-family:system-ui,sans-serif; text-align:center;">
+    <div style="font-size:14px; margin-bottom:8px;">Rendering 360° GIF...</div>
+    <div id="gif-progress-text" style="font-size:24px; font-weight:700; color:#06b6d4;">0/36</div>
+  </div>
+
+  <div id="dashboard">
+    <h2>Space &amp; Collision Control</h2>
+
+    <div class="control-group">
+      <label>Room Width (Space A): <span id="val-w">16</span></label>
+      <input type="range" id="slide-w" min="10" max="18" value="16" step="2" />
+    </div>
+
+    <div class="control-group">
+      <label>Room Depth (Space A): <span id="val-d">16</span></label>
+      <input type="range" id="slide-d" min="10" max="18" value="16" step="2" />
+    </div>
+
+    <div class="control-group" style="display: flex; gap: 16px;">
+      <label style="margin: 0;"><input type="checkbox" id="chk-pillar" checked /> Glass Pillar</label>
+      <label style="margin: 0;"><input type="checkbox" id="chk-divider" checked /> Partition Wall</label>
+    </div>
+
+    <div class="control-group">
+      <button class="btn" id="btn-rotate">🔄 Rotate Chair (90°)</button>
+    </div>
+
+    <div class="status-panel">
+      <div class="status-row">
+        <span>Chair Coordinates:</span>
+        <span class="status-val" id="stat-coord">(0, 0)</span>
+      </div>
+      <div class="status-row">
+        <span>Collision State:</span>
+        <span class="status-val" id="stat-collision" style="color: #10b981;">Idle</span>
+      </div>
+    </div>
+    <div class="control-group" style="margin-top: 16px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 12px;">
+      <button class="btn" id="btn-screenshot">📸 Screenshot</button>
+      <button class="btn" id="btn-gif">🎬 360° GIF</button>
+    </div>
+  </div>
+
+
+  <script type="module">
+    import { ItemManager } from "./js/item-manager.js";
+    import { captureScreenshot, capture360Gif } from "./js/exporter.js";
+    import { initUpload } from "./js/upload.js";
+    import * as THREE from "three";
+
+    // Interaction variables
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    let isDragging = false;
+
+    // Room (Space A) Configuration
+    const room = {
+      minX: 2,
+      maxX: 18,
+      minZ: 2,
+      maxZ: 18,
+      w: 16,
+      d: 16,
+      floorMesh: null,
+      wallBackLeft: null,
+      wallBackRight: null,
+      wallFrontLeft: null,
+      wallFrontRight: null,
+      neonLines: []
+    };
+
+    // Obstacles Configuration
+    const obstacles = [
+      {
+        id: "pillar",
+        name: "Glass Pillar",
+        minX: 7,
+        maxX: 9,
+        minZ: 7,
+        maxZ: 9,
+        height: 8,
+        color: 0x06b6d4,
+        active: true,
+        mesh: null
+      },
+      {
+        id: "divider",
+        name: "Partition Wall",
+        minX: 12,
+        maxX: 13,
+        minZ: 10,
+        maxZ: 14,
+        height: 4,
+        color: 0xd946ef,
+        active: true,
+        mesh: null
+      }
+    ];
+
+    // Scene
+    const scene = new THREE.Scene();
+
+    const itemManager = new ItemManager(scene);
+    let voxelItem = null;
+
+    let footprintBoxOutline = null;
+    let collisionStatus = "Idle";
+    scene.background = new THREE.Color(0x1a1a1a);
+
+    // Orthographic camera
+    const d = 15;
+    const aspect = window.innerWidth / window.innerHeight;
+    const camera = new THREE.OrthographicCamera(
+      -d * aspect, d * aspect,
+      d, -d,
+      0.1, 1000
+    );
+    camera.position.set(20, 20, 20);
+    camera.lookAt(0, 0, 0);
+
+    // Renderer
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    document.body.appendChild(renderer.domElement);
+
+    // Lights
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+    scene.add(ambientLight);
+
+    const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+    directionalLight.position.set(20, 40, 20);
+    scene.add(directionalLight);
+
+    // Grid
+    const grid = new THREE.GridHelper(20, 20, 0x4f46e5, 0x444444);
+    grid.position.set(10, 0, 10);
+    scene.add(grid);
+
+    function updateRoomMeshes() {
+      // Clear old meshes
+      if (room.floorMesh) scene.remove(room.floorMesh);
+      if (room.wallBackLeft) scene.remove(room.wallBackLeft);
+      if (room.wallBackRight) scene.remove(room.wallBackRight);
+      if (room.wallFrontLeft) scene.remove(room.wallFrontLeft);
+      if (room.wallFrontRight) scene.remove(room.wallFrontRight);
+      room.neonLines.forEach(l => scene.remove(l));
+      room.neonLines = [];
+
+      // Recalculate boundary bounds (centered around x=10, z=10)
+      room.minX = 10 - room.w / 2;
+      room.maxX = 10 + room.w / 2;
+      room.minZ = 10 - room.d / 2;
+      room.maxZ = 10 + room.d / 2;
+
+      // Floor Mesh (placed slightly lower to avoid z-fighting)
+      const floorGeo = new THREE.PlaneGeometry(room.w, room.d);
+      floorGeo.rotateX(-Math.PI / 2);
+      const floorMat = new THREE.MeshStandardMaterial({
+        color: 0x1f2937,
+        roughness: 0.6,
+        metalness: 0.3
+      });
+      room.floorMesh = new THREE.Mesh(floorGeo, floorMat);
+      room.floorMesh.position.set(10, -0.01, 10);
+      scene.add(room.floorMesh);
+
+      // Back-Left Wall (at x = minX)
+      const wallThickness = 0.4;
+      const wallHeight = 8;
+      const wallBLGeo = new THREE.BoxGeometry(wallThickness, wallHeight, room.d);
+      const wallMat = new THREE.MeshStandardMaterial({
+        color: 0x111827,
+        transparent: true,
+        opacity: 0.75,
+        roughness: 0.2,
+        metalness: 0.1
+      });
+      room.wallBackLeft = new THREE.Mesh(wallBLGeo, wallMat);
+      room.wallBackLeft.position.set(room.minX - wallThickness / 2, wallHeight / 2, 10);
+      scene.add(room.wallBackLeft);
+
+      // Back-Right Wall (at z = minZ)
+      const wallBRGeo = new THREE.BoxGeometry(room.w, wallHeight, wallThickness);
+      room.wallBackRight = new THREE.Mesh(wallBRGeo, wallMat);
+      room.wallBackRight.position.set(10, wallHeight / 2, room.minZ - wallThickness / 2);
+      scene.add(room.wallBackRight);
+
+      // Front-Left Railing (at z = maxZ)
+      const railHeight = 1;
+      const railThickness = 0.2;
+      const railGeoX = new THREE.BoxGeometry(room.w, railHeight, railThickness);
+      const railMat = new THREE.MeshStandardMaterial({
+        color: 0x06b6d4,
+        transparent: true,
+        opacity: 0.4,
+        roughness: 0.1
+      });
+      room.wallFrontLeft = new THREE.Mesh(railGeoX, railMat);
+      room.wallFrontLeft.position.set(10, railHeight / 2, room.maxZ + railThickness / 2);
+      scene.add(room.wallFrontLeft);
+
+      // Front-Right Railing (at x = maxX)
+      const railGeoZ = new THREE.BoxGeometry(railThickness, railHeight, room.d);
+      room.wallFrontRight = new THREE.Mesh(railGeoZ, railMat);
+      room.wallFrontRight.position.set(room.maxX + railThickness / 2, railHeight / 2, 10);
+      scene.add(room.wallFrontRight);
+
+      // Add Neon Edge Trims
+      // Magenta trims on tall walls
+      addNeonLine([
+        new THREE.Vector3(room.minX, wallHeight, room.maxZ),
+        new THREE.Vector3(room.minX, wallHeight, room.minZ),
+        new THREE.Vector3(room.maxX, wallHeight, room.minZ)
+      ], 0xd946ef);
+
+      // Vertical corner line
+      addNeonLine([
+        new THREE.Vector3(room.minX, 0, room.minZ),
+        new THREE.Vector3(room.minX, wallHeight, room.minZ)
+      ], 0xd946ef);
+
+      // Cyan trims on low front railings
+      addNeonLine([
+        new THREE.Vector3(room.minX, railHeight, room.maxZ),
+        new THREE.Vector3(room.maxX, railHeight, room.maxZ),
+        new THREE.Vector3(room.maxX, railHeight, room.minZ)
+      ], 0x06b6d4);
+    }
+
+    function addNeonLine(points, colorHex) {
+      const lineGeo = new THREE.BufferGeometry().setFromPoints(points);
+      const lineMat = new THREE.LineBasicMaterial({ color: colorHex, linewidth: 2 });
+      const line = new THREE.Line(lineGeo, lineMat);
+      scene.add(line);
+      room.neonLines.push(line);
+    }
+
+    function updateObstacleMeshes() {
+      obstacles.forEach(obs => {
+        if (obs.mesh) {
+          scene.remove(obs.mesh);
+          obs.mesh = null;
+        }
+        if (obs.active) {
+          const obsW = obs.maxX - obs.minX;
+          const obsD = obs.maxZ - obs.minZ;
+          const geo = new THREE.BoxGeometry(obsW, obs.height, obsD);
+          const mat = new THREE.MeshStandardMaterial({
+            color: obs.color,
+            transparent: true,
+            opacity: 0.6,
+            roughness: 0.2,
+            metalness: 0.1
+          });
+          obs.mesh = new THREE.Mesh(geo, mat);
+          obs.mesh.position.set(
+            obs.minX + obsW / 2,
+            obs.height / 2,
+            obs.minZ + obsD / 2
+          );
+          scene.add(obs.mesh);
+        }
+      });
+    }
+
+    function initFootprintOutline() {
+      if (footprintBoxOutline) {
+        scene.remove(footprintBoxOutline);
+      }
+      // Chair bounds default size 2x2x2
+      const geo = new THREE.BoxGeometry(2, 2, 2);
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0x10b981,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.8
+      });
+      footprintBoxOutline = new THREE.Mesh(geo, mat);
+      footprintBoxOutline.visible = false;
+      scene.add(footprintBoxOutline);
+    }
+
+    function updateStatusUI() {
+      if (!voxelItem) return;
+      document.getElementById("stat-coord").innerText = `(${voxelItem.position.x}, ${voxelItem.position.z})`;
+      const statElem = document.getElementById("stat-collision");
+      statElem.innerText = collisionStatus;
+      if (collisionStatus === "Colliding") {
+        statElem.style.color = "#ef4444";
+      } else if (collisionStatus === "Clamped") {
+        statElem.style.color = "#f59e0b";
+      } else {
+        statElem.style.color = "#10b981";
+      }
+    }
+
+    function isColliding(x, z, w, d, excludeId) {
+      const allObs = [...obstacles, ...itemManager.getObstaclesFor(excludeId)];
+      for (const obs of allObs) {
+        if (!obs.active) continue;
+        if (x < obs.maxX && x + w > obs.minX && z < obs.maxZ && z + d > obs.minZ) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function clampChairToRoom() {
+      if (!voxelItem) return;
+      const w = voxelItem.userData.gridUnits.w;
+      const d = voxelItem.userData.gridUnits.d;
+
+      let cx = voxelItem.position.x;
+      let cz = voxelItem.position.z;
+
+      cx = Math.max(room.minX, Math.min(room.maxX - w, cx));
+      cz = Math.max(room.minZ, Math.min(room.maxZ - d, cz));
+
+      // Resolve collision if clamped pos overlaps obstacles
+      const selected = itemManager.getSelected();
+      const excludeId = selected ? selected.id : null;
+      if (isColliding(cx, cz, w, d, excludeId)) {
+        const fallback = findNearestValidPosition(cx, cz, w, d);
+        if (fallback) {
+          cx = fallback.x;
+          cz = fallback.z;
+        }
+      }
+
+      voxelItem.position.set(cx, 0, cz);
+      shadowPlaceholder.position.set(cx + w / 2, 0.01, cz + d / 2);
+      updateStatusUI();
+    }
+
+    function findNearestValidPosition(startX, startZ, w, d) {
+      const selected = itemManager.getSelected();
+      const excludeId = selected ? selected.id : null;
+      for (let r = 1; r < 10; r++) {
+        for (let dx = -r; dx <= r; dx++) {
+          for (let dz = -r; dz <= r; dz++) {
+            if (Math.abs(dx) !== r && Math.abs(dz) !== r) continue;
+            const tx = startX + dx;
+            const tz = startZ + dz;
+            if (tx >= room.minX && tx + w <= room.maxX && tz >= room.minZ && tz + d <= room.maxZ) {
+              if (!isColliding(tx, tz, w, d, excludeId)) return { x: tx, z: tz };
+            }
+          }
+        }
+      }
+      return null;
+    }
+
+    function rotateChair() {
+      const selected = itemManager.getSelected();
+      if (!selected || !selected.mesh) return;
+      selected.rotationState = (selected.rotationState + 1) % 4;
+      const isRotated = (selected.rotationState % 2 === 1);
+      const w = isRotated ? selected.originalD : selected.originalW;
+      const d = isRotated ? selected.originalW : selected.originalD;
+      selected.gridUnits.w = w;
+      selected.gridUnits.d = d;
+      selected.mesh.userData.gridUnits.w = w;
+      selected.mesh.userData.gridUnits.d = d;
+      const meshGroup = selected.mesh.getObjectByName("meshGroup");
+      if (meshGroup) {
+        meshGroup.position.set(w / 2, 0, d / 2);
+        meshGroup.rotation.y = -selected.rotationState * Math.PI / 2;
+        meshGroup.children[0].position.set(-selected.originalW / 2, 0, -selected.originalD / 2);
+      }
+      voxelItem = selected.mesh;
+      shadowPlaceholder.scale.set(w, 1, d);
+      clampChairToRoom();
+      updateSelectionHighlight();
+    }
+
+    updateRoomMeshes();
+    updateObstacleMeshes();
+    initFootprintOutline();
+
+    // Shadow placeholder (visual footprint indicator)
+    const shadowGeo = new THREE.PlaneGeometry(1, 1);
+    shadowGeo.rotateX(-Math.PI / 2);
+    const shadowMat = new THREE.MeshBasicMaterial({
+      color: 0x4f46e5,
+      transparent: true,
+      opacity: 0.3,
+      side: THREE.DoubleSide,
+    });
+    const shadowPlaceholder = new THREE.Mesh(shadowGeo, shadowMat);
+    shadowPlaceholder.position.y = 0.01;
+    shadowPlaceholder.visible = false;
+    scene.add(shadowPlaceholder);
+
+    function loadVoxelItem(url) {
+      fetch(url)
+        .then((res) => res.json())
+        .then((data) => {
+          createVoxelMesh(data);
+        })
+        .catch((err) => {
+          console.error("Failed to load voxel item:", err);
+        });
+    }
+
+    function createVoxelMesh(data) {
+      const voxelSize = Math.max(data.gridUnits.w, data.gridUnits.d) / data.resolution;
+      const geometry = new THREE.BoxGeometry(voxelSize * 0.95, voxelSize * 0.95, voxelSize * 0.95);
+      const material = new THREE.MeshStandardMaterial({ roughness: 0.7, metalness: 0.1 });
+      const count = data.voxels.length;
+      const mesh = new THREE.InstancedMesh(geometry, material, count);
+      const dummy = new THREE.Object3D();
+      const color = new THREE.Color();
+      for (let i = 0; i < count; i++) {
+        const voxel = data.voxels[i];
+        dummy.position.set(voxel.x * voxelSize + voxelSize / 2, voxel.y * voxelSize + voxelSize / 2, voxel.z * voxelSize + voxelSize / 2);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+        color.set(voxel.color);
+        mesh.setColorAt(i, color);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.instanceColor.needsUpdate = true;
+
+      const group = new THREE.Group();
+      const meshGroup = new THREE.Group();
+      meshGroup.name = "meshGroup";
+      meshGroup.add(mesh);
+      group.add(meshGroup);
+      group.userData.gridUnits = { w: data.gridUnits.w, d: data.gridUnits.d };
+      group.userData.originalW = data.gridUnits.w;
+      group.userData.originalD = data.gridUnits.d;
+
+      const pos = itemManager.findFirstAvailablePosition(data.gridUnits.w, data.gridUnits.d, room, obstacles);
+      group.position.set(pos.x, 0, pos.z);
+      scene.add(group);
+
+      const item = itemManager.add(data, pos);
+      item.mesh = group;
+      itemManager.select(item.id);
+      voxelItem = group;
+
+      shadowPlaceholder.scale.set(data.gridUnits.w, 1, data.gridUnits.d);
+      shadowPlaceholder.position.set(pos.x + data.gridUnits.w / 2, 0.01, pos.z + data.gridUnits.d / 2);
+      updateStatusUI();
+    }
+
+    // Helper: get intersection point on floor plane
+    function getIntersectionPoint(e) {
+      mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+      mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(mouse, camera);
+      const point = new THREE.Vector3();
+      const hit = raycaster.ray.intersectPlane(plane, point);
+      return hit ? point : null;
+    }
+
+    let selectionOutline = null;
+
+    function updateSelectionHighlight() {
+      if (selectionOutline) { scene.remove(selectionOutline); selectionOutline = null; }
+      const selected = itemManager.getSelected();
+      if (!selected || !selected.mesh) return;
+      const w = selected.gridUnits.w;
+      const d = selected.gridUnits.d;
+      const geo = new THREE.BoxGeometry(w, 2, d);
+      const mat = new THREE.MeshBasicMaterial({ color: 0x10b981, wireframe: true, transparent: true, opacity: 0.9 });
+      selectionOutline = new THREE.Mesh(geo, mat);
+      selectionOutline.position.set(selected.position.x + w / 2, 1, selected.position.z + d / 2);
+      scene.add(selectionOutline);
+    }
+
+    // Drag-and-drop handlers
+    function onMouseDown(e) {
+      mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+      mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(mouse, camera);
+      let hitItem = null;
+      for (const item of itemManager.getAll()) {
+        if (!item.mesh) continue;
+        const intersects = raycaster.intersectObjects(item.mesh.children, true);
+        if (intersects.length > 0) { hitItem = item; break; }
+      }
+      if (hitItem) {
+        itemManager.select(hitItem.id);
+        voxelItem = hitItem.mesh;
+        isDragging = true;
+        shadowPlaceholder.visible = true;
+        if (footprintBoxOutline) footprintBoxOutline.visible = true;
+        updateSelectionHighlight();
+      } else {
+        itemManager.deselect();
+        voxelItem = null;
+        updateSelectionHighlight();
+      }
+    }
+
+    function onMouseMove(e) {
+      if (!isDragging || !voxelItem) return;
+      const point = getIntersectionPoint(e);
+      if (!point) return;
+
+      const gridW = voxelItem.userData.gridUnits.w;
+      const gridD = voxelItem.userData.gridUnits.d;
+
+      const rawX = point.x - gridW / 2;
+      const rawZ = point.z - gridD / 2;
+
+      let gridX = Math.floor(rawX);
+      let gridZ = Math.floor(rawZ);
+
+      const clampedX = Math.max(room.minX, Math.min(room.maxX - gridW, gridX));
+      const clampedZ = Math.max(room.minZ, Math.min(room.maxZ - gridD, gridZ));
+
+      let finalX = voxelItem.position.x;
+      let finalZ = voxelItem.position.z;
+      let status = "Moving";
+
+      const selected = itemManager.getSelected();
+      const excludeId = selected ? selected.id : null;
+      const proposedCollides = isColliding(clampedX, clampedZ, gridW, gridD, excludeId);
+
+      if (!proposedCollides) {
+        finalX = clampedX;
+        finalZ = clampedZ;
+        status = (clampedX !== gridX || clampedZ !== gridZ) ? "Clamped" : "Moving";
+      } else {
+        // Evaluate X-sliding and Z-sliding independently
+        const canMoveX = !isColliding(clampedX, finalZ, gridW, gridD, excludeId);
+        const canMoveZ = !isColliding(finalX, clampedZ, gridW, gridD, excludeId);
+
+        if (canMoveX && !canMoveZ) {
+          finalX = clampedX;
+          status = "Sliding X";
+        } else if (!canMoveX && canMoveZ) {
+          finalZ = clampedZ;
+          status = "Sliding Z";
+        } else if (canMoveX && canMoveZ) {
+          // Choose direction based on largest delta
+          const dx = Math.abs(clampedX - finalX);
+          const dz = Math.abs(clampedZ - finalZ);
+          if (dx >= dz) {
+            finalX = clampedX;
+            status = "Sliding X";
+          } else {
+            finalZ = clampedZ;
+            status = "Sliding Z";
+          }
+        } else {
+          status = "Colliding";
+        }
+      }
+
+      collisionStatus = status;
+
+      // Update positions
+      voxelItem.position.set(finalX, 0, finalZ);
+      shadowPlaceholder.position.set(finalX + gridW / 2, 0.01, finalZ + gridD / 2);
+
+      if (footprintBoxOutline) {
+        footprintBoxOutline.position.set(finalX + gridW / 2, 1, finalZ + gridD / 2);
+        footprintBoxOutline.scale.set(gridW, 2, gridD);
+
+        if (collisionStatus === "Colliding") {
+          footprintBoxOutline.material.color.setHex(0xef4444); // Red
+        } else if (collisionStatus === "Clamped") {
+          footprintBoxOutline.material.color.setHex(0xf59e0b); // Orange
+        } else {
+          footprintBoxOutline.material.color.setHex(0x10b981); // Green
+        }
+      }
+      updateStatusUI();
+    }
+
+    function onMouseUp() {
+      if (isDragging && voxelItem) {
+        const selected = itemManager.getSelected();
+        if (selected) {
+          selected.position.x = voxelItem.position.x;
+          selected.position.z = voxelItem.position.z;
+          updateSelectionHighlight();
+        }
+      }
+      isDragging = false;
+      shadowPlaceholder.visible = false;
+      if (footprintBoxOutline) footprintBoxOutline.visible = false;
+      updateStatusUI();
+    }
+
+    // Register event listeners
+    renderer.domElement.addEventListener("mousedown", onMouseDown);
+    renderer.domElement.addEventListener("mousemove", onMouseMove);
+    renderer.domElement.addEventListener("mouseup", onMouseUp);
+
+    // Bind UI listeners
+    document.getElementById("slide-w").addEventListener("input", (e) => {
+      const val = parseInt(e.target.value);
+      room.w = val;
+      document.getElementById("val-w").innerText = val;
+      updateRoomMeshes();
+      clampChairToRoom();
+    });
+
+    document.getElementById("slide-d").addEventListener("input", (e) => {
+      const val = parseInt(e.target.value);
+      room.d = val;
+      document.getElementById("val-d").innerText = val;
+      updateRoomMeshes();
+      clampChairToRoom();
+    });
+
+    document.getElementById("chk-pillar").addEventListener("change", (e) => {
+      obstacles[0].active = e.target.checked;
+      updateObstacleMeshes();
+      clampChairToRoom();
+    });
+
+    document.getElementById("chk-divider").addEventListener("change", (e) => {
+      obstacles[1].active = e.target.checked;
+      updateObstacleMeshes();
+      clampChairToRoom();
+    });
+
+    document.getElementById("btn-rotate").addEventListener("click", () => {
+      rotateChair();
+    });
+
+    // Item catalog & picker
+    const ITEM_ICONS = {
+      chair: "🪑",
+      desk: "🖥️",
+      bookshelf: "📚",
+      lamp: "💡",
+      sofa: "🛋️",
+      table: "☕"
+    };
+
+    let catalogData = null;
+    let uploadUI = null;
+
+    function buildItemPicker(catalog) {
+      const picker = document.getElementById("item-picker");
+      picker.innerHTML = "";
+      catalog.items.forEach(item => {
+        const btn = document.createElement("button");
+        btn.className = "item-btn";
+        btn.dataset.file = item.file;
+        btn.dataset.id = item.id;
+        btn.innerHTML = `
+          <span class="icon">${ITEM_ICONS[item.id] || "📦"}</span>
+          <span>${item.name}</span>
+          <span class="size">${item.gridUnits.w}×${item.gridUnits.d}</span>
+        `;
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".item-btn").forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+          loadVoxelItem(item.file);
+        });
+        picker.appendChild(btn);
+      });
+      const uploadBtn = document.createElement("button");
+      uploadBtn.className = "item-btn";
+      uploadBtn.innerHTML = `<span class="icon">➕</span><span>Upload</span><span class="size">Photo</span>`;
+      uploadBtn.addEventListener("click", () => { if (uploadUI) uploadUI.show(); });
+      picker.appendChild(uploadBtn);
+    }
+
+    fetch("assets/items/catalog.json")
+      .then(res => res.json())
+      .then(catalog => {
+        catalogData = catalog;
+        buildItemPicker(catalog);
+        uploadUI = initUpload((voxelData) => {
+          createVoxelMesh(voxelData);
+        });
+        loadVoxelItem(catalog.items[0].file);
+      })
+      .catch(() => {
+        loadVoxelItem("itemB_voxels.json");
+      });
+
+    document.getElementById("btn-screenshot").addEventListener("click", () => {
+      captureScreenshot(renderer, scene, camera);
+    });
+
+    document.getElementById("btn-gif").addEventListener("click", async () => {
+      const progressEl = document.getElementById("gif-progress");
+      const progressText = document.getElementById("gif-progress-text");
+      progressEl.style.display = "block";
+      await capture360Gif(renderer, scene, camera, (current, total) => {
+        progressText.innerText = `${current}/${total}`;
+      });
+      progressEl.style.display = "none";
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Delete" || e.key === "Backspace") {
+        const selected = itemManager.getSelected();
+        if (selected) {
+          itemManager.remove(selected.id);
+          voxelItem = null;
+          if (selectionOutline) { scene.remove(selectionOutline); selectionOutline = null; }
+          updateStatusUI();
+        }
+      }
+    });
+
+    // Resize handler
+    window.addEventListener("resize", () => {
+      const newAspect = window.innerWidth / window.innerHeight;
+      camera.left = -d * newAspect;
+      camera.right = d * newAspect;
+      camera.top = d;
+      camera.bottom = -d;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Animation loop
+    function animate() {
+      requestAnimationFrame(animate);
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>

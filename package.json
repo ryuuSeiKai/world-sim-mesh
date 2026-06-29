@@ -1,0 +1,10 @@
+{
+  "dependencies": {
+    "@anthropic-ai/claude-code": "^2.1.195",
+    "gifenc": "^1.0.3",
+    "three": "^0.185.0"
+  },
+  "devDependencies": {
+    "vite": "^8.1.0"
+  }
+}

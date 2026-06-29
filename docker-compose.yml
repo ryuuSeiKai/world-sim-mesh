@@ -1,0 +1,34 @@
+services:
+  triposr:
+    build:
+      context: .
+      dockerfile: triposr/Dockerfile
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 180s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      - TRIPO3D_API_KEY=${TRIPO3D_API_KEY:-}
+      - MESHY_API_KEY=${MESHY_API_KEY:-}
+      - TRIPOSR_URL=http://triposr:8000
+    volumes:
+      - mesh-tmp:/tmp/meshes
+    depends_on:
+      triposr:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  mesh-tmp:

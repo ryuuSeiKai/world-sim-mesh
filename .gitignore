@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+*.egg
+.venv/
+venv/
+env/
+*.so
+
+# Node / JS
+node_modules/
+*.js.map
+
+# Vite
+dist/web/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docker
+.docker/
+
+# AI model weights (TripoSR downloads)
+triposr/checkpoints/
+
+# Temp files
+*.glb
+*.obj
+*.stl
+*.tmp

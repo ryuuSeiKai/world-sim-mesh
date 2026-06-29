@@ -1,0 +1,53 @@
+{
+  "version": "1.0",
+  "items": [
+    {
+      "id": "chair",
+      "name": "Office Chair",
+      "category": "seating",
+      "file": "assets/items/chair.json",
+      "gridUnits": { "w": 2, "d": 2 },
+      "thumbnail": null
+    },
+    {
+      "id": "desk",
+      "name": "Work Desk",
+      "category": "furniture",
+      "file": "assets/items/desk.json",
+      "gridUnits": { "w": 4, "d": 2 },
+      "thumbnail": null
+    },
+    {
+      "id": "bookshelf",
+      "name": "Bookshelf",
+      "category": "storage",
+      "file": "assets/items/bookshelf.json",
+      "gridUnits": { "w": 3, "d": 1 },
+      "thumbnail": null
+    },
+    {
+      "id": "lamp",
+      "name": "Floor Lamp",
+      "category": "lighting",
+      "file": "assets/items/lamp.json",
+      "gridUnits": { "w": 1, "d": 1 },
+      "thumbnail": null
+    },
+    {
+      "id": "sofa",
+      "name": "Sofa",
+      "category": "seating",
+      "file": "assets/items/sofa.json",
+      "gridUnits": { "w": 4, "d": 2 },
+      "thumbnail": null
+    },
+    {
+      "id": "table",
+      "name": "Coffee Table",
+      "category": "furniture",
+      "file": "assets/items/table.json",
+      "gridUnits": { "w": 2, "d": 2 },
+      "thumbnail": null
+    }
+  ]
+}
